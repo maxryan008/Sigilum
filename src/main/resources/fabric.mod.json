@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "sigilum",
+  "version": "${version}",
+  "name": "Sigilum",
+  "description": "",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/sigilum/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-datagen": [
+      "dev.maximus.sigilum.client.SigilumDataGenerator"
+    ],
+    "client": [
+      "dev.maximus.sigilum.client.SigilumClient"
+    ],
+    "main": [
+      "dev.maximus.sigilum.Sigilum"
+    ]
+  },
+  "mixins": [
+    "sigilum.mixins.json",
+    {
+      "config": "sigilum.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}
