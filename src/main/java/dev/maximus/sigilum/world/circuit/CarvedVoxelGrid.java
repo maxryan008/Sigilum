@@ -75,6 +75,17 @@ public final class CarvedVoxelGrid {
         return depth;
     }
 
+    public int visibleVoxelIndex(Direction face, int px, int py) {
+        int depth = this.depth(face, px, py);
+        int safeDepth = Math.min(depth, SIZE - 1);
+        int[] voxel = voxelFor(face, px, py, safeDepth);
+        return index(voxel[0], voxel[1], voxel[2]);
+    }
+
+    public ResourceLocation visibleCompound(Direction face, int px, int py) {
+        return this.compound(this.visibleVoxelIndex(face, px, py));
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
 
