@@ -6,6 +6,8 @@ import org.joml.Vector3f;
 
 public record EtchedQuad(
         Direction face,
+        int gridX,
+        int gridY,
         int voxelIndex,
         ResourceLocation compound,
         boolean paintable,

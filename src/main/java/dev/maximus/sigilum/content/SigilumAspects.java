@@ -13,12 +13,16 @@ public final class SigilumAspects {
     public static final ResourceLocation SPATIAL_ID = Sigilum.id("spatial");
     public static final ResourceLocation ENTROPIC_ID = Sigilum.id("entropic");
 
+    public static final ResourceLocation STRUCTURAL_ID = Sigilum.id("structural");
+
     public static ManaAspect RAW;
     public static ManaAspect THERMAL;
     public static ManaAspect KINETIC;
     public static ManaAspect VITAL;
     public static ManaAspect SPATIAL;
     public static ManaAspect ENTROPIC;
+
+    public static ManaAspect STRUCTURAL;
 
     private SigilumAspects() {
     }
@@ -30,6 +34,7 @@ public final class SigilumAspects {
         VITAL = register(VITAL_ID, 1.25D);
         SPATIAL = register(SPATIAL_ID, 1.8D);
         ENTROPIC = register(ENTROPIC_ID, 1.6D);
+        STRUCTURAL = register(STRUCTURAL_ID, 1.2D);
     }
 
     private static ManaAspect register(ResourceLocation id, double instabilityModifier) {

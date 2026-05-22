@@ -15,6 +15,8 @@ public final class ManaSignal {
     private Direction direction;
     private final Map<ResourceLocation, Double> aspects = new HashMap<>();
 
+    private double speedPixelsPerTick = 1.0D;
+
     public ManaSignal(double amount) {
         this.amount = amount;
         this.pressure = 1.0D;
@@ -30,6 +32,7 @@ public final class ManaSignal {
         copy.instability = this.instability;
         copy.direction = this.direction;
         copy.aspects.putAll(this.aspects);
+        copy.speedPixelsPerTick = this.speedPixelsPerTick;
         return copy;
     }
 
@@ -91,5 +94,13 @@ public final class ManaSignal {
 
     public Map<ResourceLocation, Double> aspects() {
         return Collections.unmodifiableMap(this.aspects);
+    }
+
+    public double speedPixelsPerTick() {
+        return this.speedPixelsPerTick;
+    }
+
+    public void setSpeedPixelsPerTick(double speedPixelsPerTick) {
+        this.speedPixelsPerTick = Math.max(0.1D, speedPixelsPerTick);
     }
 }

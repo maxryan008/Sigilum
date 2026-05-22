@@ -26,10 +26,7 @@ public final class SurfacePixelReader {
         int localX = Math.floorMod(surfaceX, CarvedVoxelGrid.SIZE);
         int localY = Math.floorMod(surfaceY, CarvedVoxelGrid.SIZE);
 
-        BlockPos blockPos = this.originBlock
-                .relative(xAxis(), blockOffsetX)
-                .relative(yAxis(), blockOffsetY);
-
+        BlockPos blockPos = this.blockAt(blockOffsetX, blockOffsetY);
         BlockEntity blockEntity = this.level.getBlockEntity(blockPos);
 
         if (!(blockEntity instanceof RunestonePlateBlockEntity plate)) {
@@ -37,6 +34,18 @@ public final class SurfacePixelReader {
         }
 
         return plate.grid().visibleCompound(this.face, localX, localY);
+    }
+
+    public BlockPos blockAtSurfacePixel(int surfaceX, int surfaceY) {
+        int blockOffsetX = Math.floorDiv(surfaceX, CarvedVoxelGrid.SIZE);
+        int blockOffsetY = Math.floorDiv(surfaceY, CarvedVoxelGrid.SIZE);
+        return this.blockAt(blockOffsetX, blockOffsetY);
+    }
+
+    private BlockPos blockAt(int blockOffsetX, int blockOffsetY) {
+        return this.originBlock
+                .relative(this.xAxis(), blockOffsetX)
+                .relative(this.yAxis(), blockOffsetY);
     }
 
     private Direction xAxis() {

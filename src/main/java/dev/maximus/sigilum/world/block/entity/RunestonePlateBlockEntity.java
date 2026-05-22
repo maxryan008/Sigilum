@@ -1,18 +1,19 @@
 package dev.maximus.sigilum.world.block.entity;
 
 import dev.maximus.sigilum.content.SigilumBlockEntities;
-import dev.maximus.sigilum.mana.PlayerManaManager;
+import dev.maximus.sigilum.content.sigil.ManaIntakeSigil;
 import dev.maximus.sigilum.world.circuit.CarvedVoxelGrid;
 import dev.maximus.sigilum.world.circuit.GridHit;
+import dev.maximus.sigilum.world.circuit.ManaCircuitExecutor;
 import dev.maximus.sigilum.world.circuit.mesh.EtchedMesh;
 import dev.maximus.sigilum.world.circuit.mesh.EtchedMeshBuilder;
 import dev.maximus.sigilum.world.circuit.pick.EtchedPickMode;
-import dev.maximus.sigilum.world.circuit.sigil.ManaIntakeSigil;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -22,12 +23,17 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Optional;
 
 public final class RunestonePlateBlockEntity extends BlockEntity {
     private static final double PICK_RANGE = 6.0D;
 
     private final CarvedVoxelGrid grid = new CarvedVoxelGrid();
+    private final Map<GlowKey, ManaGlow> manaGlows = new HashMap<>();
+
     private EtchedMesh cachedMesh = EtchedMeshBuilder.build(this.grid);
 
     public RunestonePlateBlockEntity(BlockPos pos, BlockState blockState) {
@@ -52,7 +58,7 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
         boolean changed = this.grid.carve(hit.face(), hit.x(), hit.y(), maxToolDepth);
 
         if (changed) {
-            this.syncChanged();
+            this.syncGeometryChanged();
         }
 
         return changed;
@@ -62,7 +68,7 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
         boolean changed = this.grid.uncarve(hit.face(), hit.x(), hit.y());
 
         if (changed) {
-            this.syncChanged();
+            this.syncGeometryChanged();
         }
 
         return changed;
@@ -70,7 +76,7 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
 
     public boolean paint(GridHit hit, ResourceLocation compound) {
         this.grid.setCompound(hit.voxelIndex(), compound);
-        this.syncChanged();
+        this.syncGeometryChanged();
         return true;
     }
 
@@ -78,7 +84,7 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
         boolean changed = this.grid.clearCompound(hit.voxelIndex());
 
         if (changed) {
-            this.syncChanged();
+            this.syncGeometryChanged();
         }
 
         return changed;
@@ -88,20 +94,10 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
         boolean changed = this.grid.restore(hit.voxelIndex());
 
         if (changed) {
-            this.syncChanged();
+            this.syncGeometryChanged();
         }
 
         return changed;
-    }
-
-    private void syncChanged() {
-        this.cachedMesh = EtchedMeshBuilder.build(this.grid);
-        this.setChanged();
-
-        if (this.level != null) {
-            BlockState state = this.getBlockState();
-            this.level.sendBlockUpdated(this.worldPosition, state, state, 3);
-        }
     }
 
     public boolean activateSigil(ServerPlayer player, GridHit hit) {
@@ -115,17 +111,143 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
             return false;
         }
 
-        if (!PlayerManaManager.consume(player, ManaIntakeSigil.MANA_DRAIN)) {
-            player.displayClientMessage(Component.literal("Not enough mana."), true);
-            return true;
+        return ManaCircuitExecutor.activate(serverLevel, player, manaIntake.get());
+    }
+
+    public void addManaGlow(Direction face, int x, int y, int color, double strength, int lifetimeTicks) {
+        long expiresAt = this.currentGameTime() + lifetimeTicks;
+
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                int xx = x + dx;
+                int yy = y + dy;
+
+                if (xx < 0 || yy < 0 || xx >= CarvedVoxelGrid.SIZE || yy >= CarvedVoxelGrid.SIZE) {
+                    continue;
+                }
+
+                double falloff = Math.max(0.2D, strength - (Math.abs(dx) + Math.abs(dy)) * 0.25D);
+                this.manaGlows.put(new GlowKey(face, xx, yy), new ManaGlow(color, falloff, expiresAt));
+            }
         }
 
-        player.displayClientMessage(
-                Component.literal("Mana intake drained 100 mana. Ports: " + manaIntake.get().ports().size()),
-                true
-        );
+        this.removeExpiredGlows();
+        this.syncVisualChanged();
+    }
 
-        return true;
+    public void addSigilGlow(SigilMatch match, int color, double strength, int lifetimeTicks) {
+        if (this.level == null) {
+            return;
+        }
+
+        long expiresAt = this.currentGameTime() + lifetimeTicks;
+
+        for (int y = 0; y < match.height(); y++) {
+            for (int x = 0; x < match.width(); x++) {
+                int surfaceX = match.topLeftX() + x;
+                int surfaceY = match.topLeftY() + y;
+
+                int blockOffsetX = Math.floorDiv(surfaceX, CarvedVoxelGrid.SIZE);
+                int blockOffsetY = Math.floorDiv(surfaceY, CarvedVoxelGrid.SIZE);
+
+                int localX = Math.floorMod(surfaceX, CarvedVoxelGrid.SIZE);
+                int localY = Math.floorMod(surfaceY, CarvedVoxelGrid.SIZE);
+
+                BlockPos targetPos = match.originBlock()
+                        .relative(xAxis(match.face()), blockOffsetX)
+                        .relative(yAxis(match.face()), blockOffsetY);
+
+                if (this.level.getBlockEntity(targetPos) instanceof RunestonePlateBlockEntity plate) {
+                    plate.manaGlows.put(
+                            new GlowKey(match.face(), localX, localY),
+                            new ManaGlow(color, strength, expiresAt)
+                    );
+
+                    plate.syncVisualChanged();
+                }
+            }
+        }
+    }
+
+    private static Direction xAxis(Direction face) {
+        return switch (face) {
+            case UP, DOWN, SOUTH -> Direction.EAST;
+            case NORTH -> Direction.WEST;
+            case EAST -> Direction.NORTH;
+            case WEST -> Direction.SOUTH;
+        };
+    }
+
+    private static Direction yAxis(Direction face) {
+        return switch (face) {
+            case UP -> Direction.SOUTH;
+            case DOWN -> Direction.NORTH;
+            case NORTH, SOUTH, EAST, WEST -> Direction.DOWN;
+        };
+    }
+
+    public ManaGlow glowForSurface(Direction face, int x, int y) {
+        this.removeExpiredGlows();
+        return this.manaGlows.get(new GlowKey(face, x, y));
+    }
+
+    public void tickGlow() {
+        this.removeExpiredGlows();
+    }
+
+    private void removeExpiredGlows() {
+        long now = this.currentGameTime();
+
+        Iterator<Map.Entry<GlowKey, ManaGlow>> iterator = this.manaGlows.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            Map.Entry<GlowKey, ManaGlow> entry = iterator.next();
+
+            if (entry.getValue().expiresAt <= now) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private long currentGameTime() {
+        return this.level == null ? 0L : this.level.getGameTime();
+    }
+
+    private void syncGeometryChanged() {
+        this.cachedMesh = EtchedMeshBuilder.build(this.grid);
+        this.syncVisualChanged();
+    }
+
+    private void syncVisualChanged() {
+        this.setChanged();
+
+        if (this.level != null) {
+            BlockState state = this.getBlockState();
+            this.level.sendBlockUpdated(this.worldPosition, state, state, 3);
+        }
+    }
+
+    public static final class ManaGlow {
+        private final int color;
+        private final double strength;
+        private final long expiresAt;
+
+        private ManaGlow(int color, double strength, long expiresAt) {
+            this.color = color;
+            this.strength = strength;
+            this.expiresAt = expiresAt;
+        }
+
+        public int color() {
+            return this.color;
+        }
+
+        public double strength() {
+            return this.strength;
+        }
+    }
+
+    private record GlowKey(Direction face, int x, int y) {
     }
 
     @Override
@@ -142,13 +264,58 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
             this.grid.load(tag.getCompound("CarvedGrid"));
         }
 
+        this.manaGlows.clear();
+
+        if (tag.contains("ManaGlows")) {
+            ListTag glowList = tag.getList("ManaGlows", 10);
+
+            for (int i = 0; i < glowList.size(); i++) {
+                CompoundTag glowTag = glowList.getCompound(i);
+
+                Direction face = Direction.from3DDataValue(glowTag.getInt("Face"));
+                int x = glowTag.getInt("X");
+                int y = glowTag.getInt("Y");
+
+                this.manaGlows.put(
+                        new GlowKey(face, x, y),
+                        new ManaGlow(
+                                glowTag.getInt("Color"),
+                                glowTag.getDouble("Strength"),
+                                glowTag.getLong("ExpiresAt")
+                        )
+                );
+            }
+        }
+
         this.cachedMesh = EtchedMeshBuilder.build(this.grid);
+        this.removeExpiredGlows();
     }
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        this.removeExpiredGlows();
+
         CompoundTag tag = super.getUpdateTag(registries);
         tag.put("CarvedGrid", this.grid.save());
+
+        ListTag glowList = new ListTag();
+
+        for (Map.Entry<GlowKey, ManaGlow> entry : this.manaGlows.entrySet()) {
+            GlowKey key = entry.getKey();
+            ManaGlow glow = entry.getValue();
+
+            CompoundTag glowTag = new CompoundTag();
+            glowTag.putInt("Face", key.face().get3DDataValue());
+            glowTag.putInt("X", key.x());
+            glowTag.putInt("Y", key.y());
+            glowTag.putInt("Color", glow.color);
+            glowTag.putDouble("Strength", glow.strength);
+            glowTag.putLong("ExpiresAt", glow.expiresAt);
+            glowList.add(glowTag);
+        }
+
+        tag.put("ManaGlows", glowList);
+
         return tag;
     }
 

@@ -120,8 +120,12 @@ public final class EtchedMeshBuilder {
 
         float[] uv = uvFor(face, minX, minY, minZ, maxX, maxY, maxZ);
 
+        int[] grid = gridFor(face, x, y, z);
+
         return new EtchedQuad(
                 face,
+                grid[0],
+                grid[1],
                 voxelIndex,
                 compound,
                 paintable,
@@ -135,6 +139,17 @@ public final class EtchedMeshBuilder {
                 uv[3],
                 colorFor(compound, paintable)
         );
+    }
+
+    private static int[] gridFor(Direction face, int x, int y, int z) {
+        return switch (face) {
+            case UP -> new int[]{x, z};
+            case DOWN -> new int[]{x, 15 - z};
+            case NORTH -> new int[]{15 - x, 15 - y};
+            case SOUTH -> new int[]{x, 15 - y};
+            case EAST -> new int[]{15 - z, 15 - y};
+            case WEST -> new int[]{z, 15 - y};
+        };
     }
 
     private static float[] uvFor(Direction face, float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {

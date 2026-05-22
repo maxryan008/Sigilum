@@ -7,7 +7,9 @@ import dev.maximus.sigilum.content.SigilumBlockEntities;
 import dev.maximus.sigilum.content.SigilumBlocks;
 import dev.maximus.sigilum.content.SigilumItems;
 import dev.maximus.sigilum.content.SigilumSigils;
+import dev.maximus.sigilum.content.action.SizeSpellEffectTracker;
 import dev.maximus.sigilum.mana.SigilumPlayerManaEvents;
+import dev.maximus.sigilum.world.circuit.runtime.ManaCircuitRuntime;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -29,6 +31,8 @@ public final class Sigilum implements ModInitializer {
 
         SigilumPlayerManaEvents.register();
         SigilumCommands.register();
+        SizeSpellEffectTracker.register();
+        ManaCircuitRuntime.register();
 
         LOGGER.info("Sigilum initialized.");
     }

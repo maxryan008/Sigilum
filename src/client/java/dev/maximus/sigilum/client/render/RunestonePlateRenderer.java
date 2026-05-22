@@ -6,11 +6,12 @@ import dev.maximus.sigilum.world.block.entity.RunestonePlateBlockEntity;
 import dev.maximus.sigilum.world.circuit.mesh.EtchedQuad;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -20,6 +21,7 @@ import org.joml.Vector3f;
 
 public final class RunestonePlateRenderer implements BlockEntityRenderer<RunestonePlateBlockEntity> {
     private static final ResourceLocation TEXTURE = ResourceLocation.parse("block/calcite");
+    private static final int FULL_BRIGHT = LightTexture.pack(15, 15);
 
     public RunestonePlateRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -37,32 +39,40 @@ public final class RunestonePlateRenderer implements BlockEntityRenderer<Runesto
                 .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
                 .apply(TEXTURE);
 
-        VertexConsumer consumer = bufferSource.getBuffer(RenderType.solid());
+        VertexConsumer solidConsumer = bufferSource.getBuffer(RenderType.solid());
+        VertexConsumer glowConsumer = solidConsumer;
         Matrix4f matrix = poseStack.last().pose();
 
-        int blockLight = packedLight;
+        int light = packedLight;
 
         if (plate.getLevel() != null) {
-            blockLight = LevelRenderer.getLightColor(plate.getLevel(), plate.getBlockPos());
+            light = LevelRenderer.getLightColor(plate.getLevel(), plate.getBlockPos());
         }
 
+        plate.tickGlow();
+
         for (EtchedQuad quad : plate.mesh().quads()) {
-            drawQuad(matrix, consumer, sprite, quad, blockLight);
+            drawBaseQuad(matrix, solidConsumer, sprite, quad, light);
+
+            RunestonePlateBlockEntity.ManaGlow manaGlow = plate.glowForSurface(
+                    quad.face(),
+                    quad.gridX(),
+                    quad.gridY()
+            );
+
+            if (manaGlow != null) {
+                drawGlowQuad(matrix, glowConsumer, sprite, quad, manaGlow);
+            }
         }
     }
 
-    private static void drawQuad(
+    private static void drawBaseQuad(
             Matrix4f matrix,
             VertexConsumer consumer,
             TextureAtlasSprite sprite,
             EtchedQuad quad,
             int light
     ) {
-        Vector3f a = quad.a();
-        Vector3f b = quad.b();
-        Vector3f c = quad.c();
-        Vector3f d = quad.d();
-
         float u0 = atlasU(sprite, quad.u0());
         float v0 = atlasV(sprite, quad.v0());
         float u1 = atlasU(sprite, quad.u1());
@@ -70,10 +80,32 @@ public final class RunestonePlateRenderer implements BlockEntityRenderer<Runesto
 
         float shade = shadeFor(quad.face());
 
-        vertex(matrix, consumer, a, quad.color(), shade, u0, v0, light, quad.face());
-        vertex(matrix, consumer, b, quad.color(), shade, u0, v1, light, quad.face());
-        vertex(matrix, consumer, c, quad.color(), shade, u1, v1, light, quad.face());
-        vertex(matrix, consumer, d, quad.color(), shade, u1, v0, light, quad.face());
+        vertex(matrix, consumer, quad.a(), quad.color(), shade, u0, v0, light, quad.face());
+        vertex(matrix, consumer, quad.b(), quad.color(), shade, u0, v1, light, quad.face());
+        vertex(matrix, consumer, quad.c(), quad.color(), shade, u1, v1, light, quad.face());
+        vertex(matrix, consumer, quad.d(), quad.color(), shade, u1, v0, light, quad.face());
+    }
+
+    private static void drawGlowQuad(
+            Matrix4f matrix,
+            VertexConsumer consumer,
+            TextureAtlasSprite sprite,
+            EtchedQuad quad,
+            RunestonePlateBlockEntity.ManaGlow glow
+    ) {
+        int baseColor = glow.color();
+        int alpha = (int) Math.max(40.0D, Math.min(180.0D, 180.0D * glow.strength()));
+        int glowColor = 0xFF000000 | baseColor & 0x00FFFFFF;
+
+        float u0 = atlasU(sprite, quad.u0());
+        float v0 = atlasV(sprite, quad.v0());
+        float u1 = atlasU(sprite, quad.u1());
+        float v1 = atlasV(sprite, quad.v1());
+
+        vertex(matrix, consumer, quad.a(), glowColor, 1.0F, u0, v0, FULL_BRIGHT, quad.face());
+        vertex(matrix, consumer, quad.b(), glowColor, 1.0F, u0, v1, FULL_BRIGHT, quad.face());
+        vertex(matrix, consumer, quad.c(), glowColor, 1.0F, u1, v1, FULL_BRIGHT, quad.face());
+        vertex(matrix, consumer, quad.d(), glowColor, 1.0F, u1, v0, FULL_BRIGHT, quad.face());
     }
 
     private static float atlasU(TextureAtlasSprite sprite, float normalizedU) {
