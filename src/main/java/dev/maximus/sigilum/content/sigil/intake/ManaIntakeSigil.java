@@ -1,4 +1,4 @@
-package dev.maximus.sigilum.content.sigil;
+package dev.maximus.sigilum.content.sigil.intake;
 
 import dev.maximus.sigilum.Sigilum;
 import dev.maximus.sigilum.api.mana.ManaSignal;
@@ -35,15 +35,15 @@ public final class ManaIntakeSigil implements SigilBehaviour {
                     "001111100"
             },
             new String[]{
+                    "000000000",
                     "000010000",
                     "000010000",
                     "000010000",
-                    "000010000",
-                    "111111111",
-                    "000010000",
+                    "011111110",
                     "000010000",
                     "000010000",
-                    "000010000"
+                    "000010000",
+                    "000000000"
             },
             new String[]{
                     "001111100",

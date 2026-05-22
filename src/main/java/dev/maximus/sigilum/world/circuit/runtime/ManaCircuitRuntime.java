@@ -3,16 +3,14 @@ package dev.maximus.sigilum.world.circuit.runtime;
 import dev.maximus.sigilum.api.action.ActionContext;
 import dev.maximus.sigilum.api.action.ActionResult;
 import dev.maximus.sigilum.api.sigil.SigilContext;
-import dev.maximus.sigilum.content.SigilumActions;
-import dev.maximus.sigilum.content.SigilumSigils;
 import dev.maximus.sigilum.world.block.entity.RunestonePlateBlockEntity;
 import dev.maximus.sigilum.world.circuit.CarvedVoxelGrid;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
 import dev.maximus.sigilum.world.circuit.sigil.SurfacePixelReader;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
@@ -41,7 +39,6 @@ public final class ManaCircuitRuntime {
                 }
 
                 ServerLevel level = packet.caster().serverLevel();
-
                 tickPacket(level, packet);
 
                 if (packet.progressPixels() >= packet.totalPathLength()) {
@@ -53,7 +50,7 @@ public final class ManaCircuitRuntime {
 
     public static void spawn(ManaPacket packet) {
         if (packet.caster().level() instanceof ServerLevel level) {
-            lightSigil(level, packet.route().intake(), 0xFF3DBDFF, 1.0D, 5);
+            lightSigil(level, packet.route().intake(), GLOW_COLOR, 1.0D, 5);
         }
 
         PACKETS.add(packet);
@@ -61,46 +58,52 @@ public final class ManaCircuitRuntime {
 
     private static void tickPacket(ServerLevel level, ManaPacket packet) {
         packet.advance();
-
-        int targetIndex = packet.route().intakeToTargetPath().size();
-
-        lightSigil(level, packet.route().target(), 0xFF3DBDFF, 1.0D, 5);
-
-        if (!packet.processedTarget() && packet.progressPixels() >= targetIndex) {
-            packet.setSignal(SigilumSigils.SIZE_CHANGE.process(
-                    new SigilContext(level, packet.route().target().originBlock()),
-                    packet.signal()
-            ));
-
-            ActionContext context = new ActionContext(
-                    level,
-                    packet.route().target().originBlock(),
-                    packet.signal(),
-                    entitiesAbove(level, packet.route().target()),
-                    List.of()
-            );
-
-            ActionResult result = SigilumActions.SIZE_ENTITY.apply(context);
-            packet.caster().displayClientMessage(Component.literal("Size packet reached sigil: " + result), true);
-            packet.markProcessedTarget();
-        }
-
+        processReachedSteps(level, packet);
         lightCurrentPacketPixels(level, packet);
     }
 
-    private static void lightSigil(ServerLevel level, SigilMatch sigil, int color, double strength, int lifetimeTicks) {
-        if (level.getBlockEntity(sigil.originBlock()) instanceof RunestonePlateBlockEntity plate) {
-            plate.addSigilGlow(sigil, color, strength, lifetimeTicks);
+    private static void processReachedSteps(ServerLevel level, ManaPacket packet) {
+        for (CircuitStep step : packet.route().steps()) {
+            if (packet.hasProcessedStep(step.pathIndex())) {
+                continue;
+            }
+
+            if (packet.progressPixels() < step.pathIndex()) {
+                continue;
+            }
+
+            packet.markStepProcessed(step.pathIndex());
+            lightSigil(level, step.match(), GLOW_COLOR, 1.0D, 5);
+
+            SigilContext context = new SigilContext(level, step.match().originBlock(), step.match(), step.reversed());
+
+            if (step.reversed()) {
+                packet.setSignal(step.behaviour().processReverse(context, packet.signal()));
+            } else {
+                packet.setSignal(step.behaviour().process(context, packet.signal()));
+            }
+
+            if (step.terminal()) {
+                applyTerminalSizeAction(level, packet, step.match());
+            }
         }
+    }
+
+    private static void applyTerminalSizeAction(ServerLevel level, ManaPacket packet, SigilMatch target) {
+        ActionContext context = new ActionContext(
+                level,
+                target.originBlock(),
+                packet.signal(),
+                entitiesAbove(level, target),
+                List.of()
+        );
+
+        ActionResult result = dev.maximus.sigilum.content.SigilumActions.SIZE_ENTITY.apply(context);
+        packet.caster().displayClientMessage(Component.literal("Size packet reached sigil: " + result), true);
     }
 
     private static void lightCurrentPacketPixels(ServerLevel level, ManaPacket packet) {
         int index = (int) Math.floor(packet.progressPixels());
-
-        if (index < 0) {
-            return;
-        }
-
         List<SurfacePoint> path = fullPath(packet);
 
         for (int offset = -2; offset <= 2; offset++) {
@@ -124,12 +127,6 @@ public final class ManaCircuitRuntime {
     }
 
     private static void addGlow(ServerLevel level, ManaPacket packet, SurfacePoint point, double strength) {
-        SurfacePixelReader reader = new SurfacePixelReader(
-                level,
-                packet.route().intake().face(),
-                packet.route().intake().originBlock()
-        );
-
         int blockOffsetX = Math.floorDiv(point.x(), CarvedVoxelGrid.SIZE);
         int blockOffsetY = Math.floorDiv(point.y(), CarvedVoxelGrid.SIZE);
 
@@ -148,7 +145,13 @@ public final class ManaCircuitRuntime {
         }
     }
 
-    private static List<Entity> entitiesAbove(ServerLevel level, dev.maximus.sigilum.world.circuit.sigil.SigilMatch sigil) {
+    private static void lightSigil(ServerLevel level, SigilMatch sigil, int color, double strength, int lifetimeTicks) {
+        if (level.getBlockEntity(sigil.originBlock()) instanceof RunestonePlateBlockEntity plate) {
+            plate.addSigilGlow(sigil, color, strength, lifetimeTicks);
+        }
+    }
+
+    private static List<Entity> entitiesAbove(ServerLevel level, SigilMatch sigil) {
         double minX = sigil.originBlock().getX() + sigil.topLeftX() / 16.0D;
         double minZ = sigil.originBlock().getZ() + sigil.topLeftY() / 16.0D;
 
@@ -168,20 +171,20 @@ public final class ManaCircuitRuntime {
         return level.getEntities((Entity) null, box, entity -> entity.isAlive() && !entity.isSpectator());
     }
 
-    private static net.minecraft.core.Direction xAxis(net.minecraft.core.Direction face) {
+    private static Direction xAxis(Direction face) {
         return switch (face) {
-            case UP, DOWN, SOUTH -> net.minecraft.core.Direction.EAST;
-            case NORTH -> net.minecraft.core.Direction.WEST;
-            case EAST -> net.minecraft.core.Direction.NORTH;
-            case WEST -> net.minecraft.core.Direction.SOUTH;
+            case UP, DOWN, SOUTH -> Direction.EAST;
+            case NORTH -> Direction.WEST;
+            case EAST -> Direction.NORTH;
+            case WEST -> Direction.SOUTH;
         };
     }
 
-    private static net.minecraft.core.Direction yAxis(net.minecraft.core.Direction face) {
+    private static Direction yAxis(Direction face) {
         return switch (face) {
-            case UP -> net.minecraft.core.Direction.SOUTH;
-            case DOWN -> net.minecraft.core.Direction.NORTH;
-            case NORTH, SOUTH, EAST, WEST -> net.minecraft.core.Direction.DOWN;
+            case UP -> Direction.SOUTH;
+            case DOWN -> Direction.NORTH;
+            case NORTH, SOUTH, EAST, WEST -> Direction.DOWN;
         };
     }
 }

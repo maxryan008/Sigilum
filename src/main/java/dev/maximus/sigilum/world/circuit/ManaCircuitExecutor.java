@@ -4,7 +4,7 @@ import dev.maximus.sigilum.Sigilum;
 import dev.maximus.sigilum.api.mana.ManaSignal;
 import dev.maximus.sigilum.api.sigil.SigilContext;
 import dev.maximus.sigilum.content.SigilumSigils;
-import dev.maximus.sigilum.content.sigil.ManaIntakeSigil;
+import dev.maximus.sigilum.content.sigil.intake.ManaIntakeSigil;
 import dev.maximus.sigilum.mana.PlayerManaManager;
 import dev.maximus.sigilum.world.circuit.runtime.CircuitRoute;
 import dev.maximus.sigilum.world.circuit.runtime.ManaCircuitRuntime;

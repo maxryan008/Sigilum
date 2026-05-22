@@ -40,13 +40,13 @@ public final class SizeEntityAction implements PrimitiveAction {
         double pressure = context.signal().pressure();
 
         double scale = 1.0D - ((structural * pressure) / 400.0D);
-        scale = clamp(scale, 0.25D, 2.0D);
+        scale = clamp(scale, 0.25D, 4.0D);
 
         int durationTicks = durationTicks(context);
 
         for (Entity entity : context.entityTargets()) {
             if (entity instanceof LivingEntity living) {
-                applyTimedSize(living, scale, durationTicks);
+                SizeSpellEffectTracker.apply(living, scale, durationTicks);
             }
         }
 
@@ -55,10 +55,10 @@ public final class SizeEntityAction implements PrimitiveAction {
 
     private static int durationTicks(ActionContext context) {
         double structural = context.signal().aspect(SigilumAspects.STRUCTURAL_ID);
-        double pressure = context.signal().pressure();
+        double frequency = context.signal().frequency();
 
-        int ticks = (int) (100 + structural * 2.0D + pressure * 40.0D);
-        return (int) clamp(ticks, 100.0D, 20.0D * 120.0D);
+        int ticks = (int) ((100.0D + structural * 2.0D) * frequency);
+        return (int) clamp(ticks, 60.0D, 20.0D * 180.0D);
     }
 
     private static void applyTimedSize(LivingEntity living, double scale, int durationTicks) {

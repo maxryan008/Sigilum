@@ -1,10 +1,9 @@
-package dev.maximus.sigilum.content.sigil;
+package dev.maximus.sigilum.content.sigil.structure;
 
 import dev.maximus.sigilum.Sigilum;
 import dev.maximus.sigilum.api.mana.ManaSignal;
 import dev.maximus.sigilum.api.sigil.SigilBehaviour;
 import dev.maximus.sigilum.api.sigil.SigilContext;
-import dev.maximus.sigilum.content.SigilumAspects;
 import dev.maximus.sigilum.world.circuit.GridHit;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
 import dev.maximus.sigilum.world.circuit.sigil.SigilPattern;
@@ -15,9 +14,8 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.util.Optional;
 
-public final class SizeChangeSigil implements SigilBehaviour {
-    public static final ResourceLocation ID = Sigilum.id("size_change");
-    public static final double TARGET_SCALE = 0.2D;
+public final class PressureInverterSigil implements SigilBehaviour {
+    public static final ResourceLocation ID = Sigilum.id("pressure_inverter");
 
     public static final SigilPattern PATTERN = new SigilPattern(
             ID,
@@ -33,13 +31,13 @@ public final class SizeChangeSigil implements SigilBehaviour {
                     "1111111"
             },
             new String[]{
+                    "0000000",
+                    "0100010",
+                    "0010100",
                     "0001000",
-                    "0011100",
-                    "0111110",
-                    "1111111",
-                    "0111110",
-                    "0011100",
-                    "0001000"
+                    "0010100",
+                    "0100010",
+                    "0000000"
             },
             new String[]{
                     "1111111",
@@ -60,17 +58,8 @@ public final class SizeChangeSigil implements SigilBehaviour {
     @Override
     public ManaSignal process(SigilContext context, ManaSignal input) {
         ManaSignal output = input.copy();
-
-        double usable = Math.min(output.amount(), 300.0D);
-
-        if (usable <= 0.0D) {
-            output.addInstability(0.35D);
-            return output;
-        }
-
-        output.addAspect(SigilumAspects.STRUCTURAL_ID, usable);
-        output.addInstability(usable / 1000.0D);
-
+        output.invertPressure();
+        output.addInstability(0.10D);
         return output;
     }
 

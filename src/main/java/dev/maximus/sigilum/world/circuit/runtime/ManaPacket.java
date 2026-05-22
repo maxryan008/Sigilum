@@ -3,22 +3,24 @@ package dev.maximus.sigilum.world.circuit.runtime;
 import dev.maximus.sigilum.api.mana.ManaSignal;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 public final class ManaPacket {
     private final UUID id = UUID.randomUUID();
     private final ServerPlayer caster;
     private final CircuitRoute route;
+    private final Set<Integer> processedSteps = new HashSet<>();
+
     private ManaSignal signal;
     private double progressPixels;
-    private boolean processedTarget;
 
     public ManaPacket(ServerPlayer caster, CircuitRoute route, ManaSignal signal) {
         this.caster = caster;
         this.route = route;
         this.signal = signal;
         this.progressPixels = 0.0D;
-        this.processedTarget = false;
     }
 
     public UUID id() {
@@ -49,12 +51,12 @@ public final class ManaPacket {
         this.progressPixels += this.signal.speedPixelsPerTick();
     }
 
-    public boolean processedTarget() {
-        return this.processedTarget;
+    public boolean hasProcessedStep(int pathIndex) {
+        return this.processedSteps.contains(pathIndex);
     }
 
-    public void markProcessedTarget() {
-        this.processedTarget = true;
+    public void markStepProcessed(int pathIndex) {
+        this.processedSteps.add(pathIndex);
     }
 
     public int totalPathLength() {

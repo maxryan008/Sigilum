@@ -7,4 +7,8 @@ public interface SigilBehaviour {
     ResourceLocation id();
 
     ManaSignal process(SigilContext context, ManaSignal input);
+
+    default ManaSignal processReverse(SigilContext context, ManaSignal input) {
+        return this.process(context, input);
+    }
 }

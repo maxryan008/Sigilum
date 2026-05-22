@@ -14,11 +14,10 @@ public final class ManaSignal {
     private double instability;
     private Direction direction;
     private final Map<ResourceLocation, Double> aspects = new HashMap<>();
-
-    private double speedPixelsPerTick = 1.0D;
+    private double speedPixelsPerTick = 4.0D;
 
     public ManaSignal(double amount) {
-        this.amount = amount;
+        this.amount = Math.max(0.0D, amount);
         this.pressure = 1.0D;
         this.frequency = 1.0D;
         this.instability = 0.0D;
@@ -31,8 +30,8 @@ public final class ManaSignal {
         copy.frequency = this.frequency;
         copy.instability = this.instability;
         copy.direction = this.direction;
-        copy.aspects.putAll(this.aspects);
         copy.speedPixelsPerTick = this.speedPixelsPerTick;
+        copy.aspects.putAll(this.aspects);
         return copy;
     }
 
@@ -53,7 +52,15 @@ public final class ManaSignal {
     }
 
     public void setPressure(double pressure) {
-        this.pressure = Math.max(0.0D, pressure);
+        this.pressure = pressure;
+    }
+
+    public void multiplyPressure(double multiplier) {
+        this.pressure *= multiplier;
+    }
+
+    public void invertPressure() {
+        this.pressure *= -1.0D;
     }
 
     public double frequency() {
@@ -61,7 +68,11 @@ public final class ManaSignal {
     }
 
     public void setFrequency(double frequency) {
-        this.frequency = Math.max(0.0D, frequency);
+        this.frequency = Math.max(0.05D, frequency);
+    }
+
+    public void multiplyFrequency(double multiplier) {
+        this.setFrequency(this.frequency * multiplier);
     }
 
     public double instability() {

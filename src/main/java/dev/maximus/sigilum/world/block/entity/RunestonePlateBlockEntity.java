@@ -1,7 +1,7 @@
 package dev.maximus.sigilum.world.block.entity;
 
 import dev.maximus.sigilum.content.SigilumBlockEntities;
-import dev.maximus.sigilum.content.sigil.ManaIntakeSigil;
+import dev.maximus.sigilum.content.sigil.intake.ManaIntakeSigil;
 import dev.maximus.sigilum.world.circuit.CarvedVoxelGrid;
 import dev.maximus.sigilum.world.circuit.GridHit;
 import dev.maximus.sigilum.world.circuit.ManaCircuitExecutor;

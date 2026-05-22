@@ -8,6 +8,7 @@ public record CircuitRoute(
         SigilMatch intake,
         SigilMatch target,
         List<SurfacePoint> intakeToTargetPath,
-        List<SurfacePoint> targetToIntakePath
+        List<SurfacePoint> targetToIntakePath,
+        List<CircuitStep> steps
 ) {
 }
