@@ -2,6 +2,9 @@ package dev.maximus.sigilum;
 
 import dev.maximus.sigilum.content.SigilumActions;
 import dev.maximus.sigilum.content.SigilumAspects;
+import dev.maximus.sigilum.content.SigilumBlockEntities;
+import dev.maximus.sigilum.content.SigilumBlocks;
+import dev.maximus.sigilum.content.SigilumItems;
 import dev.maximus.sigilum.content.SigilumSigils;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.ResourceLocation;
@@ -17,6 +20,10 @@ public final class Sigilum implements ModInitializer {
         SigilumAspects.register();
         SigilumActions.register();
         SigilumSigils.register();
+
+        SigilumBlocks.register();
+        SigilumBlockEntities.register();
+        SigilumItems.register();
 
         LOGGER.info("Sigilum initialized.");
     }
