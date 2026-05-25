@@ -6,9 +6,8 @@ import dev.maximus.sigilum.api.sigil.SigilContext;
 import dev.maximus.sigilum.content.SigilumSigils;
 import dev.maximus.sigilum.content.sigil.intake.ManaIntakeSigil;
 import dev.maximus.sigilum.mana.PlayerManaManager;
-import dev.maximus.sigilum.world.circuit.runtime.CircuitRoute;
+import dev.maximus.sigilum.world.circuit.runtime.CircuitNetwork;
 import dev.maximus.sigilum.world.circuit.runtime.ManaCircuitRuntime;
-import dev.maximus.sigilum.world.circuit.runtime.ManaPacket;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -35,10 +34,10 @@ public final class ManaCircuitExecutor {
             return true;
         }
 
-        Optional<CircuitRoute> route = SurfaceCircuitWalker.findSizeRoute(level, intake);
+        Optional<CircuitNetwork> network = SurfaceCircuitWalker.findCircuit(level, intake);
 
-        if (route.isEmpty()) {
-            player.displayClientMessage(Component.literal("No closed size-change circuit found."), true);
+        if (network.isEmpty()) {
+            player.displayClientMessage(Component.literal("No closed mana circuit found."), true);
             return true;
         }
 
@@ -48,11 +47,11 @@ public final class ManaCircuitExecutor {
         }
 
         ManaSignal signal = new ManaSignal(0.0D);
-        signal = SigilumSigils.MANA_INTAKE.process(new SigilContext(level, intake.originBlock()), signal);
+        signal = SigilumSigils.MANA_INTAKE.process(new SigilContext(level, intake.originBlock(), intake, false), signal);
 
-        ManaCircuitRuntime.spawn(new ManaPacket(player, route.get(), signal));
-
+        ManaCircuitRuntime.spawn(level, player, network.get(), signal);
         player.displayClientMessage(Component.literal("Mana packet released."), true);
+
         return true;
     }
 

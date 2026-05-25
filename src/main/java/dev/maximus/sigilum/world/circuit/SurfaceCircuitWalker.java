@@ -4,11 +4,10 @@ import dev.maximus.sigilum.Sigilum;
 import dev.maximus.sigilum.api.sigil.SigilBehaviour;
 import dev.maximus.sigilum.content.SigilumSigils;
 import dev.maximus.sigilum.content.sigil.functional.SizeChangeSigil;
-import dev.maximus.sigilum.content.sigil.structure.InstabilityStabilizerSigil;
-import dev.maximus.sigilum.content.sigil.structure.PressureDurationTransformerSigil;
-import dev.maximus.sigilum.content.sigil.structure.PressureInverterSigil;
-import dev.maximus.sigilum.world.circuit.runtime.CircuitRoute;
-import dev.maximus.sigilum.world.circuit.runtime.CircuitStep;
+import dev.maximus.sigilum.content.sigil.structure.*;
+import dev.maximus.sigilum.world.circuit.runtime.CircuitEdge;
+import dev.maximus.sigilum.world.circuit.runtime.CircuitNetwork;
+import dev.maximus.sigilum.world.circuit.runtime.CircuitNode;
 import dev.maximus.sigilum.world.circuit.runtime.SurfacePoint;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
 import dev.maximus.sigilum.world.circuit.sigil.SigilPort;
@@ -16,11 +15,20 @@ import dev.maximus.sigilum.world.circuit.sigil.SurfacePixelReader;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.Set;
 
 public final class SurfaceCircuitWalker {
     private static final int MAX_SEARCH_PIXELS = 4096;
-    private static final int MAX_PROCESSORS = 16;
+    private static final int MAX_NODES = 64;
 
     private static final ResourceLocation CONDUIT = Sigilum.id("mana_conducting_fluid");
     private static final ResourceLocation INPUT = Sigilum.id("redstone");
@@ -29,233 +37,185 @@ public final class SurfaceCircuitWalker {
     private SurfaceCircuitWalker() {
     }
 
-    public static Optional<CircuitRoute> findSizeRoute(ServerLevel level, SigilMatch intake) {
+    public static Optional<CircuitNetwork> findCircuit(ServerLevel level, SigilMatch intake) {
         SurfacePixelReader reader = new SurfacePixelReader(level, intake.face(), intake.originBlock());
 
-        Set<SurfacePoint> starts = adjacentConduits(reader, portsOf(intake, OUTPUT));
-        Set<SurfacePoint> intakeReturns = adjacentConduits(reader, portsOf(intake, INPUT));
+        CircuitNetwork network = new CircuitNetwork();
+        Map<String, CircuitNode> nodesByKey = new HashMap<>();
 
-        if (starts.isEmpty() || intakeReturns.isEmpty()) {
-            return Optional.empty();
+        CircuitNode intakeNode = addNode(network, nodesByKey, intake, SigilumSigils.MANA_INTAKE);
+        network.setIntakeNodeId(intakeNode.id());
+
+        Queue<CircuitNode> queue = new ArrayDeque<>();
+        queue.add(intakeNode);
+
+        Set<Integer> expanded = new HashSet<>();
+        boolean closed = false;
+
+        while (!queue.isEmpty() && network.nodes().size() < MAX_NODES) {
+            CircuitNode source = queue.remove();
+
+            if (!expanded.add(source.id())) {
+                continue;
+            }
+
+            Set<SurfacePoint> starts = adjacentConduits(reader, portsOf(source.match(), OUTPUT));
+
+            if (starts.isEmpty()) {
+                continue;
+            }
+
+            SearchResult search = floodConduits(reader, starts);
+            List<Candidate> candidates = findReachableCandidates(level, reader, intake, source, search);
+
+            for (Candidate candidate : candidates) {
+                CircuitNode target;
+
+                if (candidate.isIntakeReturn()) {
+                    target = intakeNode;
+                    closed = true;
+                } else {
+                    target = addNode(network, nodesByKey, candidate.match(), candidate.behaviour());
+                }
+
+                Optional<List<SurfacePoint>> path = shortestPathToAny(
+                        search.parents(),
+                        search.starts(),
+                        candidate.entryConduits()
+                );
+
+                if (path.isEmpty()) {
+                    continue;
+                }
+
+                network.addEdge(new CircuitEdge(
+                        source.id(),
+                        target.id(),
+                        path.get(),
+                        candidate.reversed()
+                ));
+
+                if (!candidate.isIntakeReturn()) {
+                    queue.add(target);
+                }
+            }
         }
 
-        return searchForward(
-                level,
-                reader,
-                intake,
-                starts,
-                intakeReturns,
-                new ArrayList<>(),
-                new ArrayList<>(),
-                new HashSet<>(),
-                0
-        );
+        return closed ? Optional.of(network) : Optional.empty();
     }
 
-    private static Optional<CircuitRoute> searchForward(
+    private static List<Candidate> findReachableCandidates(
             ServerLevel level,
             SurfacePixelReader reader,
             SigilMatch intake,
-            Set<SurfacePoint> starts,
-            Set<SurfacePoint> intakeReturns,
-            List<SurfacePoint> pathSoFar,
-            List<CircuitStep> stepsSoFar,
-            Set<String> usedProcessors,
-            int depth
+            CircuitNode source,
+            SearchResult search
     ) {
-        if (depth > MAX_PROCESSORS) {
-            return Optional.empty();
+        List<Candidate> result = new ArrayList<>();
+
+        Set<SurfacePoint> intakeInputs = adjacentConduits(reader, portsOf(intake, INPUT));
+
+        if (intersects(search.visited(), intakeInputs)) {
+            result.add(Candidate.intakeReturn(intakeInputs));
         }
-
-        SearchResult search = floodConduits(reader, starts);
-
-        Optional<TerminalCandidate> terminal = findReachableSizeSigil(level, intake, search);
-
-        if (terminal.isPresent()) {
-            SigilMatch size = terminal.get().match();
-            List<SurfacePoint> pathToSize = append(pathSoFar, shortestPathToAny(search.parents(), search.starts(), terminal.get().entryConduits()).orElse(List.of()));
-
-            Set<SurfacePoint> sizeOutputs = adjacentConduits(reader, portsOf(size, OUTPUT));
-            SearchResult returnSearch = floodConduits(reader, sizeOutputs);
-            Optional<List<SurfacePoint>> returnPath = shortestPathToAny(returnSearch.parents(), returnSearch.starts(), intakeReturns);
-
-            if (returnPath.isEmpty()) {
-                return Optional.empty();
-            }
-
-            List<CircuitStep> steps = new ArrayList<>(stepsSoFar);
-            steps.add(new CircuitStep(size, SigilumSigils.SIZE_CHANGE, pathToSize.size(), false, true));
-
-            return Optional.of(new CircuitRoute(
-                    intake,
-                    size,
-                    pathToSize,
-                    returnPath.get(),
-                    steps
-            ));
-        }
-
-        for (ProcessorCandidate processor : findReachableProcessors(level, intake, search, usedProcessors)) {
-            Optional<List<SurfacePoint>> pathToProcessor = shortestPathToAny(
-                    search.parents(),
-                    search.starts(),
-                    processor.entryConduits()
-            );
-
-            if (pathToProcessor.isEmpty()) {
-                continue;
-            }
-
-            Set<SurfacePoint> exits = adjacentConduits(reader, portsOf(
-                    processor.match(),
-                    processor.reversed() ? INPUT : OUTPUT
-            ));
-
-            if (exits.isEmpty()) {
-                continue;
-            }
-
-            String key = key(processor.match());
-            Set<String> nextUsed = new HashSet<>(usedProcessors);
-            nextUsed.add(key);
-
-            List<SurfacePoint> nextPath = append(pathSoFar, pathToProcessor.get());
-
-            List<CircuitStep> nextSteps = new ArrayList<>(stepsSoFar);
-            nextSteps.add(new CircuitStep(
-                    processor.match(),
-                    processor.behaviour(),
-                    nextPath.size(),
-                    processor.reversed(),
-                    false
-            ));
-
-            Optional<CircuitRoute> result = searchForward(
-                    level,
-                    reader,
-                    intake,
-                    exits,
-                    intakeReturns,
-                    nextPath,
-                    nextSteps,
-                    nextUsed,
-                    depth + 1
-            );
-
-            if (result.isPresent()) {
-                return result;
-            }
-        }
-
-        return Optional.empty();
-    }
-
-    private static Optional<TerminalCandidate> findReachableSizeSigil(ServerLevel level, SigilMatch intake, SearchResult search) {
-        for (SurfacePoint point : search.visited()) {
-            Optional<SigilMatch> match = findSizeNear(level, intake, point);
-
-            if (match.isEmpty()) {
-                continue;
-            }
-
-            Set<SurfacePoint> inputs = adjacentConduits(
-                    new SurfacePixelReader(level, intake.face(), intake.originBlock()),
-                    portsOf(match.get(), INPUT)
-            );
-
-            if (intersects(search.visited(), inputs)) {
-                return Optional.of(new TerminalCandidate(match.get(), inputs));
-            }
-        }
-
-        return Optional.empty();
-    }
-
-    private static List<ProcessorCandidate> findReachableProcessors(
-            ServerLevel level,
-            SigilMatch intake,
-            SearchResult search,
-            Set<String> usedProcessors
-    ) {
-        List<ProcessorCandidate> result = new ArrayList<>();
 
         for (SurfacePoint point : search.visited()) {
-            addProcessorCandidate(level, intake, search, usedProcessors, result, point,
+            addCandidate(level, reader, intake, source, search, result,
+                    SizeChangeSigil.findAt(level, intake.originBlock(), new GridHit(intake.face(), point.x(), point.y(), 0)).orElse(null),
+                    SigilumSigils.SIZE_CHANGE
+            );
+
+            addCandidate(level, reader, intake, source, search, result,
                     PressureDurationTransformerSigil.findAt(level, intake.originBlock(), new GridHit(intake.face(), point.x(), point.y(), 0)).orElse(null),
                     SigilumSigils.PRESSURE_DURATION_TRANSFORMER
             );
 
-            addProcessorCandidate(level, intake, search, usedProcessors, result, point,
+            addCandidate(level, reader, intake, source, search, result,
                     PressureInverterSigil.findAt(level, intake.originBlock(), new GridHit(intake.face(), point.x(), point.y(), 0)).orElse(null),
                     SigilumSigils.PRESSURE_INVERTER
             );
 
-            addProcessorCandidate(level, intake, search, usedProcessors, result, point,
+            addCandidate(level, reader, intake, source, search, result,
                     InstabilityStabilizerSigil.findAt(level, intake.originBlock(), new GridHit(intake.face(), point.x(), point.y(), 0)).orElse(null),
                     SigilumSigils.INSTABILITY_STABILIZER
             );
+
+            addCandidate(level, reader, intake, source, search, result,
+                    SplitterSigil.findAt(level, intake.originBlock(), new GridHit(intake.face(), point.x(), point.y(), 0)).orElse(null),
+                    SigilumSigils.SPLITTER
+            );
+
+            addCandidate(level, reader, intake, source, search, result,
+                    MergerSigil.findAt(level, intake.originBlock(), new GridHit(intake.face(), point.x(), point.y(), 0)).orElse(null),
+                    SigilumSigils.MERGER
+            );
+        }
+
+        return dedupeCandidates(result);
+    }
+
+    private static void addCandidate(
+            ServerLevel level,
+            SurfacePixelReader reader,
+            SigilMatch intake,
+            CircuitNode source,
+            SearchResult search,
+            List<Candidate> result,
+            SigilMatch match,
+            SigilBehaviour behaviour
+    ) {
+        if (match == null) {
+            return;
+        }
+
+        if (key(match).equals(key(source.match()))) {
+            return;
+        }
+
+        Set<SurfacePoint> redstoneEntries = adjacentConduits(reader, portsOf(match, INPUT));
+        Set<SurfacePoint> ashEntries = adjacentConduits(reader, portsOf(match, OUTPUT));
+
+        if (intersects(search.visited(), redstoneEntries)) {
+            result.add(new Candidate(match, behaviour, redstoneEntries, false, false));
+        }
+
+        if (intersects(search.visited(), ashEntries)) {
+            result.add(new Candidate(match, behaviour, ashEntries, true, false));
+        }
+    }
+
+    private static List<Candidate> dedupeCandidates(List<Candidate> candidates) {
+        List<Candidate> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+
+        for (Candidate candidate : candidates) {
+            String key = candidate.isIntakeReturn()
+                    ? "intake_return"
+                    : key(candidate.match()) + "|" + candidate.reversed();
+
+            if (seen.add(key)) {
+                result.add(candidate);
+            }
         }
 
         return result;
     }
 
-    private static void addProcessorCandidate(
-            ServerLevel level,
-            SigilMatch intake,
-            SearchResult search,
-            Set<String> usedProcessors,
-            List<ProcessorCandidate> result,
-            SurfacePoint point,
+    private static CircuitNode addNode(
+            CircuitNetwork network,
+            Map<String, CircuitNode> nodesByKey,
             SigilMatch match,
             SigilBehaviour behaviour
     ) {
-        if (match == null || usedProcessors.contains(key(match))) {
-            return;
+        String key = key(match);
+
+        if (nodesByKey.containsKey(key)) {
+            return nodesByKey.get(key);
         }
 
-        Set<SurfacePoint> redstoneEntries = adjacentConduits(
-                new SurfacePixelReader(level, intake.face(), intake.originBlock()),
-                portsOf(match, INPUT)
-        );
-
-        Set<SurfacePoint> ashEntries = adjacentConduits(
-                new SurfacePixelReader(level, intake.face(), intake.originBlock()),
-                portsOf(match, OUTPUT)
-        );
-
-        if (intersects(search.visited(), redstoneEntries)) {
-            result.add(new ProcessorCandidate(match, behaviour, redstoneEntries, false));
-        }
-
-        if (intersects(search.visited(), ashEntries)) {
-            result.add(new ProcessorCandidate(match, behaviour, ashEntries, true));
-        }
-    }
-
-    private static Optional<SigilMatch> findSizeNear(ServerLevel level, SigilMatch intake, SurfacePoint point) {
-        for (SurfacePoint candidate : candidatesAround(point)) {
-            Optional<SigilMatch> match = SizeChangeSigil.findAt(
-                    level,
-                    intake.originBlock(),
-                    new GridHit(intake.face(), candidate.x(), candidate.y(), 0)
-            );
-
-            if (match.isPresent()) {
-                return match;
-            }
-        }
-
-        return Optional.empty();
-    }
-
-    private static SurfacePoint[] candidatesAround(SurfacePoint point) {
-        return new SurfacePoint[]{
-                point,
-                new SurfacePoint(point.x() + 1, point.y()),
-                new SurfacePoint(point.x() - 1, point.y()),
-                new SurfacePoint(point.x(), point.y() + 1),
-                new SurfacePoint(point.x(), point.y() - 1)
-        };
+        CircuitNode node = network.addNode(new CircuitNetwork.SigilumNodeFactory(match, behaviour));
+        nodesByKey.put(key, node);
+        return node;
     }
 
     private static Set<SigilPort> portsOf(SigilMatch match, ResourceLocation compound) {
@@ -357,12 +317,6 @@ public final class SurfaceCircuitWalker {
         return false;
     }
 
-    private static List<SurfacePoint> append(List<SurfacePoint> first, List<SurfacePoint> second) {
-        List<SurfacePoint> result = new ArrayList<>(first);
-        result.addAll(second);
-        return result;
-    }
-
     private static String key(SigilMatch match) {
         return match.sigilId() + "|" + match.face() + "|" + match.originBlock() + "|" + match.topLeftX() + "|" + match.topLeftY();
     }
@@ -374,17 +328,15 @@ public final class SurfaceCircuitWalker {
     ) {
     }
 
-    private record ProcessorCandidate(
+    private record Candidate(
             SigilMatch match,
             SigilBehaviour behaviour,
             Set<SurfacePoint> entryConduits,
-            boolean reversed
+            boolean reversed,
+            boolean isIntakeReturn
     ) {
-    }
-
-    private record TerminalCandidate(
-            SigilMatch match,
-            Set<SurfacePoint> entryConduits
-    ) {
+        static Candidate intakeReturn(Set<SurfacePoint> entryConduits) {
+            return new Candidate(null, null, entryConduits, false, true);
+        }
     }
 }

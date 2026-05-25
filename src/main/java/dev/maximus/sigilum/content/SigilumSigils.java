@@ -2,13 +2,9 @@ package dev.maximus.sigilum.content;
 
 import dev.maximus.sigilum.api.registry.SigilumRegistries;
 import dev.maximus.sigilum.api.sigil.SigilBehaviour;
-import dev.maximus.sigilum.content.sigil.functional.SizeChangeSigil;
-import dev.maximus.sigilum.content.sigil.functional.ThermalConversionSigil;
-import dev.maximus.sigilum.content.sigil.intake.ManaIntakeSigil;
-import dev.maximus.sigilum.content.sigil.structure.AmplifierSigil;
-import dev.maximus.sigilum.content.sigil.structure.InstabilityStabilizerSigil;
-import dev.maximus.sigilum.content.sigil.structure.PressureDurationTransformerSigil;
-import dev.maximus.sigilum.content.sigil.structure.PressureInverterSigil;
+import dev.maximus.sigilum.content.sigil.functional.*;
+import dev.maximus.sigilum.content.sigil.intake.*;
+import dev.maximus.sigilum.content.sigil.structure.*;
 
 public final class SigilumSigils {
     public static SigilBehaviour AMPLIFIER;
@@ -18,6 +14,8 @@ public final class SigilumSigils {
     public static SigilBehaviour PRESSURE_DURATION_TRANSFORMER;
     public static SigilBehaviour PRESSURE_INVERTER;
     public static SigilBehaviour INSTABILITY_STABILIZER;
+    public static SigilBehaviour SPLITTER;
+    public static SigilBehaviour MERGER;
 
     private SigilumSigils() {
     }
@@ -30,5 +28,7 @@ public final class SigilumSigils {
         PRESSURE_DURATION_TRANSFORMER = SigilumRegistries.SIGIL_BEHAVIOURS.register(PressureDurationTransformerSigil.ID, new PressureDurationTransformerSigil());
         PRESSURE_INVERTER = SigilumRegistries.SIGIL_BEHAVIOURS.register(PressureInverterSigil.ID, new PressureInverterSigil());
         INSTABILITY_STABILIZER = SigilumRegistries.SIGIL_BEHAVIOURS.register(InstabilityStabilizerSigil.ID, new InstabilityStabilizerSigil());
+        SPLITTER = SigilumRegistries.SIGIL_BEHAVIOURS.register(SplitterSigil.ID, new SplitterSigil());
+        MERGER = SigilumRegistries.SIGIL_BEHAVIOURS.register(MergerSigil.ID, new MergerSigil());
     }
 }

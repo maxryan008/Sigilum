@@ -3,22 +3,20 @@ package dev.maximus.sigilum.world.circuit.runtime;
 import dev.maximus.sigilum.api.mana.ManaSignal;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
 public final class ManaPacket {
     private final UUID id = UUID.randomUUID();
     private final ServerPlayer caster;
-    private final CircuitRoute route;
-    private final Set<Integer> processedSteps = new HashSet<>();
-
+    private final CircuitNetwork network;
+    private CircuitEdge edge;
     private ManaSignal signal;
     private double progressPixels;
 
-    public ManaPacket(ServerPlayer caster, CircuitRoute route, ManaSignal signal) {
+    public ManaPacket(ServerPlayer caster, CircuitNetwork network, CircuitEdge edge, ManaSignal signal) {
         this.caster = caster;
-        this.route = route;
+        this.network = network;
+        this.edge = edge;
         this.signal = signal;
         this.progressPixels = 0.0D;
     }
@@ -31,8 +29,17 @@ public final class ManaPacket {
         return this.caster;
     }
 
-    public CircuitRoute route() {
-        return this.route;
+    public CircuitNetwork network() {
+        return this.network;
+    }
+
+    public CircuitEdge edge() {
+        return this.edge;
+    }
+
+    public void setEdge(CircuitEdge edge) {
+        this.edge = edge;
+        this.progressPixels = 0.0D;
     }
 
     public ManaSignal signal() {
@@ -51,15 +58,7 @@ public final class ManaPacket {
         this.progressPixels += this.signal.speedPixelsPerTick();
     }
 
-    public boolean hasProcessedStep(int pathIndex) {
-        return this.processedSteps.contains(pathIndex);
-    }
-
-    public void markStepProcessed(int pathIndex) {
-        this.processedSteps.add(pathIndex);
-    }
-
-    public int totalPathLength() {
-        return this.route.intakeToTargetPath().size() + this.route.targetToIntakePath().size();
+    public boolean hasReachedTarget() {
+        return this.progressPixels >= this.edge.path().size();
     }
 }
