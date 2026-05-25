@@ -13,47 +13,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-public final class EtchedMesh {
+public record EtchedMesh(List<EtchedQuad> quads) {
     private static final double EPSILON = 0.0000001D;
-
-    private final List<EtchedQuad> quads;
 
     public EtchedMesh(List<EtchedQuad> quads) {
         this.quads = List.copyOf(quads);
-    }
-
-    public List<EtchedQuad> quads() {
-        return this.quads;
-    }
-
-    public Optional<GridHit> pick(BlockPos blockPos, Vec3 worldStart, Vec3 worldEnd, EtchedPickMode mode) {
-        Vec3 start = worldStart.subtract(blockPos.getX(), blockPos.getY(), blockPos.getZ());
-        Vec3 end = worldEnd.subtract(blockPos.getX(), blockPos.getY(), blockPos.getZ());
-
-        List<PickCandidate> candidates = new ArrayList<>();
-
-        for (EtchedQuad quad : this.quads) {
-            if (mode == EtchedPickMode.BRUSH && !quad.paintable()) {
-                continue;
-            }
-
-            Optional<PickResult> result = rayQuad(start, end, quad);
-
-            if (result.isEmpty()) {
-                continue;
-            }
-
-            PickResult pick = result.get();
-            GridHit hit = mode == EtchedPickMode.CHISEL
-                    ? chiselHitFromPoint(pick.point(), quad.voxelIndex())
-                    : brushHitFromQuad(quad);
-
-            candidates.add(new PickCandidate(hit, pick.distance()));
-        }
-
-        return candidates.stream()
-                .min(Comparator.comparingDouble(PickCandidate::distance))
-                .map(PickCandidate::hit);
     }
 
     private static GridHit brushHitFromQuad(EtchedQuad quad) {
@@ -217,6 +181,36 @@ public final class EtchedMesh {
 
     private static double clamp(double value, double min, double max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    public Optional<GridHit> pick(BlockPos blockPos, Vec3 worldStart, Vec3 worldEnd, EtchedPickMode mode) {
+        Vec3 start = worldStart.subtract(blockPos.getX(), blockPos.getY(), blockPos.getZ());
+        Vec3 end = worldEnd.subtract(blockPos.getX(), blockPos.getY(), blockPos.getZ());
+
+        List<PickCandidate> candidates = new ArrayList<>();
+
+        for (EtchedQuad quad : this.quads) {
+            if (mode == EtchedPickMode.BRUSH && !quad.paintable()) {
+                continue;
+            }
+
+            Optional<PickResult> result = rayQuad(start, end, quad);
+
+            if (result.isEmpty()) {
+                continue;
+            }
+
+            PickResult pick = result.get();
+            GridHit hit = mode == EtchedPickMode.CHISEL
+                    ? chiselHitFromPoint(pick.point(), quad.voxelIndex())
+                    : brushHitFromQuad(quad);
+
+            candidates.add(new PickCandidate(hit, pick.distance()));
+        }
+
+        return candidates.stream()
+                .min(Comparator.comparingDouble(PickCandidate::distance))
+                .map(PickCandidate::hit);
     }
 
     private record PickCandidate(GridHit hit, double distance) {

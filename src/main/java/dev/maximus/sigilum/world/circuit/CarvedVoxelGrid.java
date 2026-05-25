@@ -13,6 +13,21 @@ public final class CarvedVoxelGrid {
     private final boolean[] removed = new boolean[VOLUME];
     private final ResourceLocation[] compounds = new ResourceLocation[VOLUME];
 
+    public static int index(int x, int y, int z) {
+        return (y * SIZE * SIZE) + (z * SIZE) + x;
+    }
+
+    public static int[] voxelFor(Direction face, int px, int py, int depth) {
+        return switch (face) {
+            case UP -> new int[]{px, 15 - depth, py};
+            case DOWN -> new int[]{px, depth, 15 - py};
+            case NORTH -> new int[]{15 - px, 15 - py, depth};
+            case SOUTH -> new int[]{px, 15 - py, 15 - depth};
+            case EAST -> new int[]{15 - depth, 15 - py, 15 - px};
+            case WEST -> new int[]{depth, 15 - py, px};
+        };
+    }
+
     public boolean isRemoved(int x, int y, int z) {
         return this.removed[index(x, y, z)];
     }
@@ -122,21 +137,6 @@ public final class CarvedVoxelGrid {
 
             this.compounds[i] = compound;
         }
-    }
-
-    public static int index(int x, int y, int z) {
-        return (y * SIZE * SIZE) + (z * SIZE) + x;
-    }
-
-    public static int[] voxelFor(Direction face, int px, int py, int depth) {
-        return switch (face) {
-            case UP -> new int[]{px, 15 - depth, py};
-            case DOWN -> new int[]{px, depth, 15 - py};
-            case NORTH -> new int[]{15 - px, 15 - py, depth};
-            case SOUTH -> new int[]{px, 15 - py, 15 - depth};
-            case EAST -> new int[]{15 - depth, 15 - py, 15 - px};
-            case WEST -> new int[]{depth, 15 - py, px};
-        };
     }
 
     public boolean clearCompound(int voxelIndex) {

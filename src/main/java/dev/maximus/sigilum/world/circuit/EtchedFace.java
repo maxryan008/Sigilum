@@ -17,6 +17,10 @@ public final class EtchedFace {
         }
     }
 
+    private static int index(int x, int y) {
+        return y * SIZE + x;
+    }
+
     public EtchedPixel pixel(int x, int y) {
         return this.pixels[index(x, y)];
     }
@@ -67,9 +71,5 @@ public final class EtchedFace {
 
             this.pixels[i].set(depth, compound);
         }
-    }
-
-    private static int index(int x, int y) {
-        return y * SIZE + x;
     }
 }

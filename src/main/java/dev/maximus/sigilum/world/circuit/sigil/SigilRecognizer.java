@@ -12,24 +12,42 @@ import java.util.Optional;
 
 public final class SigilRecognizer {
     public static final ResourceLocation GOLD = Sigilum.id("gold");
-    public static final ResourceLocation REDSTONE_INPUT = Sigilum.id("redstone");
-    public static final ResourceLocation ASH_OUTPUT = Sigilum.id("ash");
+    public static final ResourceLocation INPUT = Sigilum.id("redstone");
+    public static final ResourceLocation OUTPUT = Sigilum.id("ash");
     public static final ResourceLocation MANA_FLUID = Sigilum.id("mana_conducting_fluid");
 
     private SigilRecognizer() {
     }
 
     public static Optional<SigilMatch> findAt(ServerLevel level, BlockPos clickedBlock, GridHit clickedPixel, SigilPattern pattern) {
+        for (SigilRotation rotation : SigilRotation.values()) {
+            Optional<SigilMatch> match = findAt(level, clickedBlock, clickedPixel, pattern, rotation);
+
+            if (match.isPresent()) {
+                return match;
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    private static Optional<SigilMatch> findAt(
+            ServerLevel level,
+            BlockPos clickedBlock,
+            GridHit clickedPixel,
+            SigilPattern pattern,
+            SigilRotation rotation
+    ) {
         for (int localY = 0; localY < pattern.height(); localY++) {
             for (int localX = 0; localX < pattern.width(); localX++) {
-                if (!pattern.isActivationArea(localX, localY)) {
+                if (!pattern.isActivationArea(localX, localY, rotation)) {
                     continue;
                 }
 
                 int topLeftX = clickedPixel.x() - localX;
                 int topLeftY = clickedPixel.y() - localY;
 
-                Optional<SigilMatch> match = tryMatch(level, clickedBlock, clickedPixel, pattern, topLeftX, topLeftY);
+                Optional<SigilMatch> match = tryMatch(level, clickedBlock, clickedPixel, pattern, rotation, topLeftX, topLeftY);
 
                 if (match.isPresent()) {
                     return match;
@@ -45,6 +63,7 @@ public final class SigilRecognizer {
             BlockPos clickedBlock,
             GridHit clickedPixel,
             SigilPattern pattern,
+            SigilRotation rotation,
             int topLeftX,
             int topLeftY
     ) {
@@ -57,12 +76,12 @@ public final class SigilRecognizer {
                 int surfaceY = topLeftY + y;
                 ResourceLocation compound = reader.compoundAt(surfaceX, surfaceY);
 
-                if (pattern.isShell(x, y)) {
+                if (pattern.isShell(x, y, rotation)) {
                     if (GOLD.equals(compound)) {
                         continue;
                     }
 
-                    if (REDSTONE_INPUT.equals(compound) || ASH_OUTPUT.equals(compound)) {
+                    if (INPUT.equals(compound) || OUTPUT.equals(compound)) {
                         ports.add(new SigilPort(surfaceX, surfaceY, compound));
                         continue;
                     }
@@ -70,7 +89,7 @@ public final class SigilRecognizer {
                     return Optional.empty();
                 }
 
-                if (pattern.isInterior(x, y) && !MANA_FLUID.equals(compound)) {
+                if (pattern.isInterior(x, y, rotation) && !MANA_FLUID.equals(compound)) {
                     return Optional.empty();
                 }
             }
@@ -84,6 +103,7 @@ public final class SigilRecognizer {
                 topLeftY,
                 pattern.width(),
                 pattern.height(),
+                rotation,
                 ports
         ));
     }

@@ -1,6 +1,5 @@
 package dev.maximus.sigilum.world.circuit.mesh;
 
-import dev.maximus.sigilum.Sigilum;
 import dev.maximus.sigilum.content.SigilumCompounds;
 import dev.maximus.sigilum.world.circuit.CarvedVoxelGrid;
 import net.minecraft.core.Direction;

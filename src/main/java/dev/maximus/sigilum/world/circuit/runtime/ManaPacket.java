@@ -6,19 +6,18 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.UUID;
 
 public final class ManaPacket {
-    private final UUID id = UUID.randomUUID();
+    private final UUID id;
     private final ServerPlayer caster;
-    private final CircuitNetwork network;
-    private CircuitEdge edge;
     private ManaSignal signal;
-    private double progressPixels;
 
-    public ManaPacket(ServerPlayer caster, CircuitNetwork network, CircuitEdge edge, ManaSignal signal) {
+    public ManaPacket(ServerPlayer caster, ManaSignal signal) {
+        this(UUID.randomUUID(), caster, signal);
+    }
+
+    private ManaPacket(UUID id, ServerPlayer caster, ManaSignal signal) {
+        this.id = id;
         this.caster = caster;
-        this.network = network;
-        this.edge = edge;
         this.signal = signal;
-        this.progressPixels = 0.0D;
     }
 
     public UUID id() {
@@ -29,19 +28,6 @@ public final class ManaPacket {
         return this.caster;
     }
 
-    public CircuitNetwork network() {
-        return this.network;
-    }
-
-    public CircuitEdge edge() {
-        return this.edge;
-    }
-
-    public void setEdge(CircuitEdge edge) {
-        this.edge = edge;
-        this.progressPixels = 0.0D;
-    }
-
     public ManaSignal signal() {
         return this.signal;
     }
@@ -50,15 +36,7 @@ public final class ManaPacket {
         this.signal = signal;
     }
 
-    public double progressPixels() {
-        return this.progressPixels;
-    }
-
-    public void advance() {
-        this.progressPixels += this.signal.speedPixelsPerTick();
-    }
-
-    public boolean hasReachedTarget() {
-        return this.progressPixels >= this.edge.path().size();
+    public ManaPacket copy() {
+        return new ManaPacket(UUID.randomUUID(), this.caster, this.signal.copy());
     }
 }

@@ -9,6 +9,10 @@ public final class PlayerManaData {
     private double maxMana = DEFAULT_MAX_MANA;
     private double regenPerMinute = DEFAULT_REGEN_PER_MINUTE;
 
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
     public double mana() {
         return this.mana;
     }
@@ -58,9 +62,5 @@ public final class PlayerManaData {
 
     public void tickRegen() {
         this.setMana(this.mana + this.regenPerMinute / 60.0D / 20.0D);
-    }
-
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
     }
 }

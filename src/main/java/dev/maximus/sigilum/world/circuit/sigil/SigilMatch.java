@@ -14,6 +14,7 @@ public record SigilMatch(
         int topLeftY,
         int width,
         int height,
+        SigilRotation rotation,
         List<SigilPort> ports
 ) {
 }

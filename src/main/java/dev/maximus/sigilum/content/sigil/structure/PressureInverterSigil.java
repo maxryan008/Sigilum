@@ -2,7 +2,7 @@ package dev.maximus.sigilum.content.sigil.structure;
 
 import dev.maximus.sigilum.Sigilum;
 import dev.maximus.sigilum.api.mana.ManaSignal;
-import dev.maximus.sigilum.api.sigil.SigilBehaviour;
+import dev.maximus.sigilum.api.sigil.CircuitSigilBehaviour;
 import dev.maximus.sigilum.api.sigil.SigilContext;
 import dev.maximus.sigilum.world.circuit.GridHit;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.util.Optional;
 
-public final class PressureInverterSigil implements SigilBehaviour {
+public final class PressureInverterSigil implements CircuitSigilBehaviour {
     public static final ResourceLocation ID = Sigilum.id("pressure_inverter");
 
     public static final SigilPattern PATTERN = new SigilPattern(
@@ -50,6 +50,10 @@ public final class PressureInverterSigil implements SigilBehaviour {
             }
     );
 
+    public static Optional<SigilMatch> findAt(ServerLevel level, BlockPos clickedBlock, GridHit clickedPixel) {
+        return SigilRecognizer.findAt(level, clickedBlock, clickedPixel, PATTERN);
+    }
+
     @Override
     public ResourceLocation id() {
         return ID;
@@ -63,7 +67,8 @@ public final class PressureInverterSigil implements SigilBehaviour {
         return output;
     }
 
-    public static Optional<SigilMatch> findAt(ServerLevel level, BlockPos clickedBlock, GridHit clickedPixel) {
-        return SigilRecognizer.findAt(level, clickedBlock, clickedPixel, PATTERN);
+    @Override
+    public SigilPattern pattern() {
+        return PATTERN;
     }
 }

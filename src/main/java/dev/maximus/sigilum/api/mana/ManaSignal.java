@@ -8,13 +8,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class ManaSignal {
+    private final Map<ResourceLocation, Double> aspects = new HashMap<>();
     private double amount;
     private double pressure;
     private double frequency;
     private double instability;
     private Direction direction;
-    private final Map<ResourceLocation, Double> aspects = new HashMap<>();
-    private double speedPixelsPerTick = 4.0D;
+    private double speedPixelsPerTick = 1.0D;
 
     public ManaSignal(double amount) {
         this.amount = Math.max(0.0D, amount);

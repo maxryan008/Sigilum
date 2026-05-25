@@ -1,7 +1,8 @@
 package dev.maximus.sigilum.world.block.entity;
 
+import dev.maximus.sigilum.api.sigil.CircuitSigilBehaviour;
 import dev.maximus.sigilum.content.SigilumBlockEntities;
-import dev.maximus.sigilum.content.sigil.intake.ManaIntakeSigil;
+import dev.maximus.sigilum.content.SigilumSigils;
 import dev.maximus.sigilum.world.circuit.CarvedVoxelGrid;
 import dev.maximus.sigilum.world.circuit.GridHit;
 import dev.maximus.sigilum.world.circuit.ManaCircuitExecutor;
@@ -9,6 +10,7 @@ import dev.maximus.sigilum.world.circuit.mesh.EtchedMesh;
 import dev.maximus.sigilum.world.circuit.mesh.EtchedMeshBuilder;
 import dev.maximus.sigilum.world.circuit.pick.EtchedPickMode;
 import dev.maximus.sigilum.world.circuit.sigil.SigilMatch;
+import dev.maximus.sigilum.world.circuit.sigil.SigilRecognizer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -38,6 +40,23 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
 
     public RunestonePlateBlockEntity(BlockPos pos, BlockState blockState) {
         super(SigilumBlockEntities.RUNESTONE_PLATE, pos, blockState);
+    }
+
+    private static Direction xAxis(Direction face) {
+        return switch (face) {
+            case UP, DOWN, SOUTH -> Direction.EAST;
+            case NORTH -> Direction.WEST;
+            case EAST -> Direction.NORTH;
+            case WEST -> Direction.SOUTH;
+        };
+    }
+
+    private static Direction yAxis(Direction face) {
+        return switch (face) {
+            case UP -> Direction.SOUTH;
+            case DOWN -> Direction.NORTH;
+            case NORTH, SOUTH, EAST, WEST -> Direction.DOWN;
+        };
     }
 
     public CarvedVoxelGrid grid() {
@@ -105,13 +124,24 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
             return false;
         }
 
-        Optional<SigilMatch> manaIntake = ManaIntakeSigil.findAt(serverLevel, this.worldPosition, hit);
+        for (CircuitSigilBehaviour behaviour : SigilumSigils.CIRCUIT) {
+            if (!behaviour.isManaSource()) {
+                continue;
+            }
 
-        if (manaIntake.isEmpty()) {
-            return false;
+            Optional<SigilMatch> match = SigilRecognizer.findAt(
+                    serverLevel,
+                    this.worldPosition,
+                    hit,
+                    behaviour.pattern()
+            );
+
+            if (match.isPresent()) {
+                return ManaCircuitExecutor.activate(serverLevel, player, match.get(), behaviour);
+            }
         }
 
-        return ManaCircuitExecutor.activate(serverLevel, player, manaIntake.get());
+        return false;
     }
 
     public void addManaGlow(Direction face, int x, int y, int color, double strength, int lifetimeTicks) {
@@ -169,23 +199,6 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
         }
     }
 
-    private static Direction xAxis(Direction face) {
-        return switch (face) {
-            case UP, DOWN, SOUTH -> Direction.EAST;
-            case NORTH -> Direction.WEST;
-            case EAST -> Direction.NORTH;
-            case WEST -> Direction.SOUTH;
-        };
-    }
-
-    private static Direction yAxis(Direction face) {
-        return switch (face) {
-            case UP -> Direction.SOUTH;
-            case DOWN -> Direction.NORTH;
-            case NORTH, SOUTH, EAST, WEST -> Direction.DOWN;
-        };
-    }
-
     public ManaGlow glowForSurface(Direction face, int x, int y) {
         this.removeExpiredGlows();
         return this.manaGlows.get(new GlowKey(face, x, y));
@@ -225,29 +238,6 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
             BlockState state = this.getBlockState();
             this.level.sendBlockUpdated(this.worldPosition, state, state, 3);
         }
-    }
-
-    public static final class ManaGlow {
-        private final int color;
-        private final double strength;
-        private final long expiresAt;
-
-        private ManaGlow(int color, double strength, long expiresAt) {
-            this.color = color;
-            this.strength = strength;
-            this.expiresAt = expiresAt;
-        }
-
-        public int color() {
-            return this.color;
-        }
-
-        public double strength() {
-            return this.strength;
-        }
-    }
-
-    private record GlowKey(Direction face, int x, int y) {
     }
 
     @Override
@@ -322,5 +312,28 @@ public final class RunestonePlateBlockEntity extends BlockEntity {
     @Override
     public ClientboundBlockEntityDataPacket getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    public static final class ManaGlow {
+        private final int color;
+        private final double strength;
+        private final long expiresAt;
+
+        private ManaGlow(int color, double strength, long expiresAt) {
+            this.color = color;
+            this.strength = strength;
+            this.expiresAt = expiresAt;
+        }
+
+        public int color() {
+            return this.color;
+        }
+
+        public double strength() {
+            return this.strength;
+        }
+    }
+
+    private record GlowKey(Direction face, int x, int y) {
     }
 }

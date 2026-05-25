@@ -26,46 +26,6 @@ public final class RunestonePlateRenderer implements BlockEntityRenderer<Runesto
     public RunestonePlateRenderer(BlockEntityRendererProvider.Context context) {
     }
 
-    @Override
-    public void render(
-            RunestonePlateBlockEntity plate,
-            float tickDelta,
-            PoseStack poseStack,
-            MultiBufferSource bufferSource,
-            int packedLight,
-            int packedOverlay
-    ) {
-        TextureAtlasSprite sprite = Minecraft.getInstance()
-                .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-                .apply(TEXTURE);
-
-        VertexConsumer solidConsumer = bufferSource.getBuffer(RenderType.solid());
-        VertexConsumer glowConsumer = solidConsumer;
-        Matrix4f matrix = poseStack.last().pose();
-
-        int light = packedLight;
-
-        if (plate.getLevel() != null) {
-            light = LevelRenderer.getLightColor(plate.getLevel(), plate.getBlockPos());
-        }
-
-        plate.tickGlow();
-
-        for (EtchedQuad quad : plate.mesh().quads()) {
-            drawBaseQuad(matrix, solidConsumer, sprite, quad, light);
-
-            RunestonePlateBlockEntity.ManaGlow manaGlow = plate.glowForSurface(
-                    quad.face(),
-                    quad.gridX(),
-                    quad.gridY()
-            );
-
-            if (manaGlow != null) {
-                drawGlowQuad(matrix, glowConsumer, sprite, quad, manaGlow);
-            }
-        }
-    }
-
     private static void drawBaseQuad(
             Matrix4f matrix,
             VertexConsumer consumer,
@@ -147,5 +107,45 @@ public final class RunestonePlateRenderer implements BlockEntityRenderer<Runesto
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light)
                 .setNormal(normal.getStepX(), normal.getStepY(), normal.getStepZ());
+    }
+
+    @Override
+    public void render(
+            RunestonePlateBlockEntity plate,
+            float tickDelta,
+            PoseStack poseStack,
+            MultiBufferSource bufferSource,
+            int packedLight,
+            int packedOverlay
+    ) {
+        TextureAtlasSprite sprite = Minecraft.getInstance()
+                .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
+                .apply(TEXTURE);
+
+        VertexConsumer solidConsumer = bufferSource.getBuffer(RenderType.solid());
+        VertexConsumer glowConsumer = solidConsumer;
+        Matrix4f matrix = poseStack.last().pose();
+
+        int light = packedLight;
+
+        if (plate.getLevel() != null) {
+            light = LevelRenderer.getLightColor(plate.getLevel(), plate.getBlockPos());
+        }
+
+        plate.tickGlow();
+
+        for (EtchedQuad quad : plate.mesh().quads()) {
+            drawBaseQuad(matrix, solidConsumer, sprite, quad, light);
+
+            RunestonePlateBlockEntity.ManaGlow manaGlow = plate.glowForSurface(
+                    quad.face(),
+                    quad.gridX(),
+                    quad.gridY()
+            );
+
+            if (manaGlow != null) {
+                drawGlowQuad(matrix, glowConsumer, sprite, quad, manaGlow);
+            }
+        }
     }
 }
